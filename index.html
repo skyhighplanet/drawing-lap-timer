@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>15秒ドローイングタイマー</title>
+<meta name="claude:search" content="絵を短時間で描く練習のためのラップタイマー。描く時間を60秒まで設定し、10秒の休憩をはさんで止めるまで周回数を数え続ける。描く時間の終わりは3秒前から時報で知らせ、休憩中は10秒の曲が流れる。音はまとめてオンオフできる。描く時間は青、休憩は黄色で、画面全体の色が減っていく。インターバルタイマー。">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@600&family=Zen+Kaku+Gothic+New:wght@500;700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#13212b);--ink:light-dark(#10222e,#fff);--draw:light-dark(#7fcaf0,#1d6a94);--rest:light-dark(#ffd94d,#806000);--go:light-dark(#ff9c86,#a33a25);--line:light-dark(#10222e40,#ffffff50)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:500 16px/1.5 "Zen Kaku Gothic New","Hiragino Sans","Yu Gothic",sans-serif;overflow-x:clip}
+button,input{font:inherit;color:inherit}
+button{min-height:44px;border:2px solid var(--ink);border-radius:999px;background:transparent;padding:0 18px;font-weight:700;cursor:pointer;touch-action:manipulation;white-space:nowrap}
+:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+#fill{position:fixed;inset:0;z-index:-1;background:var(--draw);transform-origin:bottom}
+[data-phase=rest] #fill{background:var(--rest)}
+[data-phase=ready] #fill{background:var(--go)}
+#app{min-height:100%;display:flex;flex-direction:column;padding:16px max(16px,4vw)}
+header{display:grid;grid-template-columns:48px minmax(0,1fr) 48px;align-items:center;gap:12px}
+#sound{grid-column:3;grid-row:1;width:48px;height:48px;padding:0;display:grid;place-items:center}
+header button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+[aria-pressed=true] .off,[aria-pressed=false] .on{display:none}
+main{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding-block:12px}
+h1{margin:0;font-size:clamp(22px,4vw,34px);line-height:1.2}
+#time{font:600 min(46vw,44vh)/1 Barlow,"Arial Narrow",sans-serif;font-variant-numeric:tabular-nums;letter-spacing:-.03em}
+#time.long{font-size:min(42vw,44vh)}
+#lap{margin:0;font-size:clamp(22px,4vw,34px);font-weight:700;line-height:1.3}
+#lap b{font:600 1.7em/1 Barlow,sans-serif;font-variant-numeric:tabular-nums;margin-inline:.15em}
+#total{margin:0;min-height:1.5em}
+#ctl{display:flex;justify-content:center;gap:10px}
+#ctl button{min-height:60px}
+#start{background:var(--ink);color:var(--bg);font-size:20px;min-width:148px}
+#presets{grid-column:2;grid-row:1;display:flex;gap:8px;width:100%;max-width:420px;margin-inline:auto}
+#presets button{flex:1;min-height:52px;padding:0;font:600 26px/1 Barlow,"Arial Narrow",sans-serif}
+#presets button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+#fields{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:clamp(8px,2.5vh,22px);padding-block:12px}
+h2{margin:0;font-size:clamp(26px,5vw,40px);line-height:1.1}
+#fields label{position:relative;display:flex;align-items:baseline;justify-content:center;font-size:clamp(18px,3vw,26px);font-weight:700}
+input{width:1.25em;height:1.05em;border:0;border-radius:12px;padding:0;background:transparent;text-align:center;font:600 min(46vw,40vh)/1 Barlow,"Arial Narrow",sans-serif;letter-spacing:-.03em;appearance:textfield;-moz-appearance:textfield}
+input::-webkit-inner-spin-button{appearance:none;margin:0}
+#fields div{display:flex;gap:12px}
+#fields button{width:60px;height:60px;padding:0;font-size:30px;line-height:1}
+[data-phase=idle] main{display:none}
+[data-phase=idle] #start{width:100%;max-width:520px;min-height:72px;font-size:26px}
+</style>
+</head>
+<body data-phase="idle">
+<div id="fill"></div>
+<div id="app">
+<header>
+<div id="presets" role="group" aria-label="描く時間（秒）"></div>
+<button id="sound" aria-pressed="true" aria-label="音" title="音のオンオフ"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9z" fill="currentColor"/><path class="on" d="M16.5 9a4.2 4.2 0 0 1 0 6M19 6.5a8 8 0 0 1 0 11"/><path class="off" d="M17 9.5l5 5M22 9.5l-5 5"/></svg></button>
+</header>
+<main>
+<h1 id="phase" aria-live="polite">描く</h1>
+<div id="time" role="timer">15</div>
+<p id="lap"><b id="n">0</b>周</p>
+<p id="total"></p>
+</main>
+<div id="fields">
+<h2>描く</h2>
+<label><input id="draw-s" type="number" inputmode="numeric" min="1" max="60" aria-label="描く時間（秒）">秒</label>
+<div><button data-d="-1" aria-label="描く時間を減らす">−</button><button data-d="1" aria-label="描く時間を増やす">＋</button></div>
+</div>
+<div id="ctl">
+<button id="reset" hidden>リセット</button>
+<button id="start">スタート</button>
+<button id="skip" hidden>次へ</button>
+</div>
+</div>
+<script>
+{
+const $=i=>document.getElementById(i), B=document.body;
+const KEY='draw-lap-timer';
+const P=[15,20,30];
+const REST=10; /* 休憩は10秒固定 */
+const cfg={draw:15,sound:true};
+try{const s=JSON.parse(localStorage.getItem(KEY)||'{}');for(const k in cfg)if(typeof s[k]===typeof cfg[k])cfg[k]=s[k]}catch{}
+cfg.draw=Math.min(60,cfg.draw);
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(cfg))}catch{}};
+
+/* phase: idle / ready / draw / rest。laps は描き終えた回数 */
+let phase='idle',running=false,busy=false,end=0,left=0,dur=0,laps=0,drawn=0;
+
+/* 音 */
+let ctx=null,nodes=[];
+async function wake(){
+  try{
+    ctx=ctx||new (window.AudioContext||window.webkitAudioContext)();
+    if(ctx.state!=='running')await Promise.race([ctx.resume(),new Promise(r=>setTimeout(r,400))]);
+  }catch{}
+}
+function tone(at,len,freqs,type,vol){
+  for(const f of freqs){
+    const o=ctx.createOscillator(),g=ctx.createGain();
+    o.type=type;o.frequency.value=f;
+    g.gain.setValueAtTime(0,at);
+    g.gain.linearRampToValueAtTime(vol,at+.006);
+    g.gain.setValueAtTime(vol,at+len*.6);
+    g.gain.exponentialRampToValueAtTime(.0001,at+len);
+    o.connect(g).connect(ctx.destination);
+    o.start(at);o.stop(at+len+.02);nodes.push(o);
+  }
+}
+/* 時報：sec 秒後に描く時間が終わる合図 */
+function cue(sec){
+  if(!ctx)return;
+  const t=ctx.currentTime+sec;
+  for(const i of [3,2,1])if(sec-i>=-.05)tone(Math.max(ctx.currentTime,t-i),.12,[440],'sine',.5);
+  tone(t,.9,[880],'sine',.5);
+}
+/* 休憩の曲（オリジナル・10秒・イ長調・120BPM）。時報のラの音から自然につながり、10秒で静かに終わる */
+const SONG=[];
+{
+  const add=(t,m,len,vol,type='triangle',soft=.01)=>SONG.push({t,m,len,vol,type,soft});
+  [[0,57,[57,61,64,68]],[2,54,[54,61,64,69]],[4,62,[57,62,66,69]],[6,64,[59,62,64,68]],[8,57,[57,61,64,69]]].forEach(([t,bass,c])=>{
+    const last=t===8;
+    add(t,bass,1.9,.16);
+    c.forEach(m=>add(t,m,last?1.95:2.3,.03,'sine',.35));
+    (last?[0,1,2,3]:[0,1,2,3,2,1,2,3]).forEach((n,i)=>add(t+i*.25,c[n],.6,.05));
+  });
+  [[1,76,.6],[1.5,78,.6],[2,81,1.2],[3,80,.6],[3.5,76,.6],[4,78,1.2],[5,78,.6],[5.5,81,.6],[6,83,.8],[6.5,81,.6],[7,80,1.1],[8,81,1.95]].forEach(([t,m,l])=>add(t,m,l,.17));
+}
+function song(sec){
+  if(!ctx)return;
+  const from=REST-sec,now=ctx.currentTime;
+  for(const n of SONG){
+    if(n.t<from-.05)continue;
+    const at=now+Math.max(0,n.t-from),o=ctx.createOscillator(),g=ctx.createGain();
+    o.type=n.type;o.frequency.value=440*2**((n.m-69)/12);
+    g.gain.setValueAtTime(0,at);
+    g.gain.linearRampToValueAtTime(n.vol,at+n.soft);
+    g.gain.exponentialRampToValueAtTime(.0001,at+n.len);
+    o.connect(g).connect(ctx.destination);
+    o.start(at);o.stop(at+n.len+.02);nodes.push(o);
+  }
+}
+function mute(){for(const o of nodes)try{o.stop()}catch{}nodes=[]}
+function plan(){
+  nodes=nodes.slice(-16);
+  if(!running)return;
+  const sec=(end-Date.now())/1000;
+  if(sec<=0)return;
+  if(!cfg.sound)return;
+  if(phase==='draw')cue(sec);
+  else if(phase==='rest')song(sec);
+}
+const replan=()=>{mute();plan()};
+
+/* 進行 */
+function enter(p,at){
+  phase=p;dur=(p==='ready'?3:p==='rest'?REST:cfg.draw)*1000;end=at+dur;left=dur;
+}
+function advance(at){
+  if(phase==='draw'){laps++;drawn+=dur-Math.max(0,end-at);enter('rest',at)}
+  else enter('draw',at);
+}
+function tick(){
+  if(!running)return;
+  const now=Date.now();
+  let moved=false;
+  while(now>=end){advance(end);moved=true}
+  left=end-now;
+  if(moved){plan();ui()}
+  paint();
+}
+async function toggle(){
+  if(busy)return;
+  if(running){left=Math.max(0,end-Date.now());running=false;mute();lock(false);ui();return}
+  busy=true;await wake();busy=false;
+  if(phase==='idle'){laps=0;drawn=0;enter('ready',Date.now())}
+  else end=Date.now()+left;
+  running=true;plan();lock(true);ui();
+}
+function reset(){running=false;phase='idle';laps=0;drawn=0;mute();lock(false);ui()}
+function skip(){
+  mute();
+  const now=Date.now();
+  if(!running)end=now+left;
+  advance(now);plan();ui();
+}
+
+/* 画面を消さない（使える環境だけ） */
+let wl=null;
+async function lock(on){
+  try{
+    if(on){const l=await navigator.wakeLock.request('screen');if(running){wl?.release();wl=l}else l.release()}
+    else{wl?.release();wl=null}
+  }catch{}
+}
+
+/* 表示 */
+const words=s=>{const h=Math.floor(s/3600),m=Math.floor(s/60)%60,x=s%60;return(h?h+'時間':'')+(m?m+'分':'')+(x||!(h||m)?x+'秒':'')};
+const NAME={idle:'描く',ready:'まもなくスタート',draw:'描く',rest:'休憩'};
+function paint(){
+  const s=phase==='idle'?cfg.draw:Math.ceil(left/1000),t=String(s);
+  if($('time').textContent!==t){
+    $('time').textContent=t;$('time').className=t.length>2?'long':'';
+    document.title=phase==='idle'?'15秒ドローイングタイマー':t+' '+NAME[phase];
+  }
+  $('fill').style.transform=`scaleY(${phase==='idle'?1:Math.max(0,Math.min(1,left/dur))})`;
+}
+function ui(){
+  const idle=phase==='idle';
+  B.dataset.phase=phase;
+  const name=NAME[phase]+(!idle&&!running?'（一時停止中）':'');
+  if($('phase').textContent!==name)$('phase').textContent=name;
+  $('n').textContent=laps;
+  $('total').textContent=laps?'描いた時間 '+words(Math.round(drawn/1000)):'';
+  $('start').textContent=running?'一時停止':idle?'スタート':'再開';
+  $('reset').hidden=$('skip').hidden=idle;
+  $('fields').hidden=$('presets').hidden=!idle;
+  $('sound').setAttribute('aria-pressed',cfg.sound);
+  $('draw-s').value=cfg.draw;
+  document.querySelectorAll('#presets button').forEach((b,i)=>b.setAttribute('aria-pressed',P[i]===cfg.draw));
+  paint();
+}
+
+/* 設定 */
+$('presets').innerHTML=P.map(p=>`<button aria-label="描く時間を${p}秒にする">${p}</button>`).join('');
+function put(v){cfg.draw=Math.max(1,Math.min(60,Math.round(v)||0));save();ui()}
+$('fields').addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;
+  const v=cfg.draw,d=+b.dataset.d,st=(d>0?v>=5:v>5)?5:1;
+  put(d>0?(Math.floor(v/st)+1)*st:(Math.ceil(v/st)-1)*st);
+});
+$('draw-s').addEventListener('focus',e=>e.target.select());
+$('draw-s').addEventListener('change',e=>put(+e.target.value));
+$('draw-s').addEventListener('keydown',e=>{if(e.key==='Enter')e.target.blur()});
+$('presets').addEventListener('click',e=>{
+  const i=[...$('presets').children].indexOf(e.target.closest('button'));
+  if(i>=0){cfg.draw=P[i];save();ui()}
+});
+$('sound').addEventListener('click',async()=>{
+  cfg.sound=!cfg.sound;save();ui();
+  if(running)return replan();
+  mute();
+  if(cfg.sound){await wake();if(!running&&ctx)tone(ctx.currentTime+.02,.12,[440],'sine',.5)}
+});
+$('start').addEventListener('click',toggle);
+$('reset').addEventListener('click',reset);
+$('skip').addEventListener('click',skip);
+document.addEventListener('keydown',e=>{
+  if(e.code==='Space'&&!e.repeat&&!e.target.closest('button,input')){e.preventDefault();toggle()}
+});
+document.addEventListener('visibilitychange',async()=>{
+  if(document.hidden||!running)return;
+  await wake();tick();if(running){replan();lock(true)}
+});
+
+/* 別タブでも遅れないよう Worker で刻む */
+try{
+  const w=new Worker(URL.createObjectURL(new Blob(['setInterval(()=>postMessage(0),100)'],{type:'text/javascript'})));
+  w.onmessage=tick;w.onerror=()=>setInterval(tick,200);
+}catch{setInterval(tick,200)}
+(function frame(){tick();requestAnimationFrame(frame)})();
+ui();
+}
+</script>
+</body>
+</html>
